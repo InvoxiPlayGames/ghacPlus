@@ -1,0 +1,510 @@
+diff -bur qb_original/scripts/guitar/coin_handling_display.q qb/scripts/guitar/coin_handling_display.q
+--- qb_original/scripts/guitar/coin_handling_display.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/coin_handling_display.q	2026-03-29 04:51:29.184928400 +0100
+@@ -627,6 +627,29 @@
+ 			endif
+ 		endif
+ 	endif
++
++	// begin GHAC+
++	// we check the waiting count first to see if the state has changed at all and then after that
++	//  we check to see if both buttons are being held
++	// TODO(Emma): make this configurable somehow
++	if ($arcade_in_game && $current_difficulty = beginner)
++		CheckStartWaitingCount
++		if (<start1_waiting> || <start2_waiting>)
++			CheckStartDown
++			if (<start1_down> && <start2_down>)
++				KillSpawnedScript \{name = GuitarEvent_SongFailed_Spawned}
++				spawnscriptnow \{GuitarEvent_SongFailed_Spawned}
++			elseif (<start1_waiting> && <start2_waiting>)
++				// we do the same thing if both waiting counts are set, which is less reliable
++				//  but allows for it to work with kb-only inputs
++				KillSpawnedScript \{name = GuitarEvent_SongFailed_Spawned}
++				spawnscriptnow \{GuitarEvent_SongFailed_Spawned}
++			endif
++		endif
++		ClearStartWaitingCount
++	endif
++	// end GHAC+
++
+ 	if ($in_switch_test_menu = 0)
+ 		CheckVolumeWaitingCount
+ 		if (<anything_waiting> = 1)
+@@ -1867,6 +1890,24 @@
+ 	change \{dongle_info_message_visible = 0}
+ 	printf \{"dongle_info_message: done"}
+ endscript
++
++// begin GHAC+
++script ghacplus_info_message 
++	change \{dongle_info_message_visible = 1}
++	FormatText TextName = di_text "ghacPlus"
++	if ScreenElementExists \{id = dongle_info_message_text}
++		dongle_info_message_text :SetProps text = <di_text>
++	endif
++	dongle_info_container :DoMorph \{alpha = 1
++		time = 0.2}
++	Wait \{5
++		seconds}
++	dongle_info_container :DoMorph \{alpha = 0
++		time = 1}
++	change \{dongle_info_message_visible = 0}
++endscript
++// end GHAC+
++
+ volume_adjust_message_visible = 0
+ 
+ script create_volume_adjust_message 
+diff -bur qb_original/scripts/guitar/guitar.q qb/scripts/guitar/guitar.q
+--- qb_original/scripts/guitar/guitar.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/guitar.q	2026-03-30 04:48:52.875580200 +0100
+@@ -218,7 +218,8 @@
+ debug_showcameraname = on
+ player1_device = 0
+ player2_device = 1
+-current_song = slowride
++// GHAC+: slowride removal patch
++current_song = rocknrollallnite
+ current_difficulty = beginner
+ current_difficulty2 = beginner
+ current_level = load_z_artdeco
+@@ -289,7 +290,8 @@
+ output_log_file = 0
+ practice_start_time = 0
+ practice_end_time = 0
+-startup_song = slowride
++// GHAC+: slowride removal patch
++startup_song = rocknrollallnite
+ startup_difficulty = beginner
+ time_gem_offset = 0.0
+ time_input_offset = 0.0
+diff -bur qb_original/scripts/guitar/guitar_globaltags.q qb/scripts/guitar/guitar_globaltags.q
+--- qb_original/scripts/guitar/guitar_globaltags.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/guitar_globaltags.q	2026-03-30 04:56:24.400308400 +0100
+@@ -678,12 +678,13 @@
+ 		}}
+ endscript
+ 
++// GHAC+: change default arcade options to freeplay
+ script setup_init_arcade_adjustments 
+ 	SetGlobalTags \{arcade_adjustments
+ 		params = {
+-			arcade_credits_for_standard = 4
+-			arcade_credits_for_continue = 4
+-			arcade_credits_for_premium = 4
++			arcade_credits_for_standard = 0
++			arcade_credits_for_continue = 0
++			arcade_credits_for_premium = 0
+ 			arcade_credits_for_axeclub = 2
+ 			arcade_credits_per_coin = 1
+ 			arcade_num_bill_pulses = 4
+diff -bur qb_original/scripts/guitar/guitar_menu.q qb/scripts/guitar/guitar_menu.q
+--- qb_original/scripts/guitar/guitar_menu.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/guitar_menu.q	2026-03-30 04:49:01.810520700 +0100
+@@ -500,7 +500,8 @@
+ 	change \{setlist_previous_tier = 1}
+ 	change \{setlist_previous_song = 0}
+ 	change \{setlist_previous_tab = tab_setlist}
+-	change \{current_song = slowride}
++	// GHAC+: slowride removal patch
++	change \{current_song = rocknrollallnite}
+ 	change \{end_credits = 0}
+ 	change \{battle_sudden_death = 0}
+ 	change \{structurename = player1_status
+diff -bur qb_original/scripts/guitar/guitar_progression.q qb/scripts/guitar/guitar_progression.q
+--- qb_original/scripts/guitar/guitar_progression.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/guitar_progression.q	2026-03-30 04:53:40.411550600 +0100
+@@ -6,6 +6,12 @@
+ progression_unlocked_guitar = -1
+ progression_unlocked_guitar2 = -1
+ progression_unlocked_type = guitar
++
++// GHAC+ changes:
++//   num_tiers changed from 8 to 9
++//   rocknrollallnite is now in place of slowride at the top of tier1
++//   tier9 "Bonus songs!" added with mycurse and thrufireandflames
++
+ GH3_Career_Songs = {
+ 	prefix = 'career'
+ 	num_tiers = 8
+@@ -127,14 +133,14 @@
+ }
+ GH3_General_Songs = {
+ 	prefix = 'general'
+-	num_tiers = 8
++	num_tiers = 9
+ 	tier1 = {
+ 		title = "   Starting out small"
+ 		songs = [
++			rocknrollallnite
+ 			slowride
+ 			TalkDirtyToMe
+ 			hitmewithyourbestshot
+-			rocknrollallnite
+ 			sabotage
+ 			Yellow
+ 			jukeboxhero
+@@ -236,17 +242,26 @@
+ 		level = load_z_hell
+ 		setlist_icon = setlist_icon_HELL
+ 	}
++	tier9 = {
++		title = "   Bonus songs!"
++		songs = [
++			mycurse
++			thrufireandflames
++		]
++		level = load_z_hell
++		setlist_icon = setlist_icon_generic
++	}
+ }
+ GH3_GeneralP2_Songs = {
+ 	prefix = 'general'
+-	num_tiers = 8
++	num_tiers = 9
+ 	tier1 = {
+ 		title = "   Starting out small"
+ 		songs = [
++			rocknrollallnite
+ 			slowride
+ 			TalkDirtyToMe
+ 			hitmewithyourbestshot
+-			rocknrollallnite
+ 			sabotage
+ 			Yellow
+ 			jukeboxhero
+@@ -348,17 +363,26 @@
+ 		level = load_z_hell
+ 		setlist_icon = setlist_icon_HELL
+ 	}
++	tier9 = {
++		title = "   Bonus songs!"
++		songs = [
++			mycurse
++			thrufireandflames
++		]
++		level = load_z_hell
++		setlist_icon = setlist_icon_generic
++	}
+ }
+ GH3_GeneralP2_Songs_Coop = {
+ 	prefix = 'general'
+-	num_tiers = 8
++	num_tiers = 9
+ 	tier1 = {
+ 		title = "   Starting out small"
+ 		songs = [
++			rocknrollallnite
+ 			slowride
+ 			TalkDirtyToMe
+ 			hitmewithyourbestshot
+-			rocknrollallnite
+ 			sabotage
+ 			Yellow
+ 			jukeboxhero
+@@ -460,6 +484,15 @@
+ 		level = load_z_hell
+ 		setlist_icon = setlist_icon_HELL
+ 	}
++	tier9 = {
++		title = "   Bonus songs!"
++		songs = [
++			mycurse
++			thrufireandflames
++		]
++		level = load_z_hell
++		setlist_icon = setlist_icon_generic
++	}
+ }
+ GH3_Career_NumSongToProgress = {
+ 	easy = 3
+diff -bur qb_original/scripts/guitar/menu/attract_flow.q qb/scripts/guitar/menu/attract_flow.q
+--- qb_original/scripts/guitar/menu/attract_flow.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/menu/attract_flow.q	2026-03-31 01:41:14.032068700 +0100
+@@ -25,6 +25,9 @@
+ 	mississippiqueen
+ 	monsters
+ 	motorhead
++	// begin GHAC+
++	mycurse
++	// end GHAC+
+ 	nomoresorrow
+ 	paintitblack
+ 	paranoid
+@@ -48,13 +51,16 @@
+ 	thearsonist
+ 	themetal
+ 	thisisacall
++	// begin GHAC+
++	thrufireandflames
++	// end GHAC+
+ 	Yellow
+ ]
+ gh3_arcade_tier_songs = [
++	rocknrollallnite
+ 	slowride
+ 	TalkDirtyToMe
+ 	hitmewithyourbestshot
+-	rocknrollallnite
+ 	sabotage
+ 	Yellow
+ 	jukeboxhero
+@@ -101,6 +107,10 @@
+ 	takethislife
+ 	fortheloveofgod
+ 	surfingwiththealien
++	// begin GHAC+
++	thrufireandflames
++	mycurse
++	// end GHAC+
+ ]
+ active_player = 0
+ active_continue_player = 0
+@@ -1036,6 +1046,23 @@
+ 						spawnscriptnow \{debug_info_message}
+ 					endif
+ 				endif
++				// begin GHAC+
++				if ($is_attract_mode = 1 && attract_guitar_blue_p1 = 1 && attract_guitar_orange_p1 = 1)
++					if ($dongle_info_message_visible = 0)
++						KillSpawnedScript \{name = ghacplus_info_message}
++						spawnscriptnow \{ghacplus_info_message}
++						KillSpawnedScript \{name = debug_info_message}
++						spawnscriptnow \{debug_info_message}
++					endif
++				elseif ($is_attract_mode = 1 && attract_guitar_blue_p2 = 1 && attract_guitar_orange_p2 = 1)
++					if ($dongle_info_message_visible = 0)
++						KillSpawnedScript \{name = ghacplus_info_message}
++						spawnscriptnow \{ghacplus_info_message}
++						KillSpawnedScript \{name = debug_info_message}
++						spawnscriptnow \{debug_info_message}
++					endif
++				endif
++				// end GHAC+
+ 			elseif (<array_count> = 3)
+ 				if (<which_guitar> = $player1_device)
+ 					change \{attract_guitar_blue_p1 = 1}
+diff -bur qb_original/scripts/guitar/menu/menu_options.q qb/scripts/guitar/menu/menu_options.q
+--- qb_original/scripts/guitar/menu/menu_options.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/menu/menu_options.q	2026-03-29 04:32:54.614299700 +0100
+@@ -337,6 +337,14 @@
+ 	endif
+ 	displayText parent = om_container id = op_watchdog_status_text text = <op_watchdog_status_text> pos = ($options_version_loc_root) scale = $options_version_string_scale just = [left bottom] rgba = [0 0 0 255] font = text_a4 z = 10 noshadow
+ 	SpawnScriptLater \{options_lifetime_coins_read}
++
++	// begin GHAC+
++	change options_version_loc_root = ($options_version_loc_root + (0.0, 22.0))
++	FormatText \{TextName = op_ghacplus_version_text
++		"ghacPlus"}
++	displayText parent = om_container id = om_ghacplus_version_text text = <op_ghacplus_version_text> pos = ($options_version_loc_root) scale = $options_version_string_scale just = [left bottom] rgba = [0 0 0 255] font = text_a4 z = 10 noshadow
++	// end GHAC+
++
+ 	displaySprite \{parent = om_container
+ 		tex = venue_overlay
+ 		pos = (0.0, 0.0)
+diff -bur qb_original/scripts/guitar/menu/menu_press_any_button.q qb/scripts/guitar/menu/menu_press_any_button.q
+--- qb_original/scripts/guitar/menu/menu_press_any_button.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/menu/menu_press_any_button.q	2026-03-30 04:52:55.633733100 +0100
+@@ -1,8 +1,9 @@
+ watchdog_audit_retries = 0
++// GHAC+: slowride removal patch
+ Attract_Mode_Info = [
+ 	{
+ 		level = load_z_budokan
+-		song = slowride
++		song = rocknrollallnite
+ 		mode = p1_quickplay
+ 		p1_character_id = Midori
+ 		p2_character_id = Izzy
+diff -bur qb_original/scripts/guitar/menu/menu_setlist.q qb/scripts/guitar/menu/menu_setlist.q
+--- qb_original/scripts/guitar/menu/menu_setlist.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/menu/menu_setlist.q	2026-03-30 04:04:11.627984700 +0100
+@@ -532,6 +532,10 @@
+ 		change \{net_can_send_approval = 0}
+ 	endif
+ 	SpawnScript \{setlist_watch_timer}
++	// begin GHAC+
++	ghacplus_create_hyperspeed_message
++	SpawnScript \{ghacplus_setlist_watch_hyperspeed}
++	// end GHAC+
+ 	GetGlobalTags \{arcade_audits}
+ 	GetGlobalTags \{arcade_adjustments}
+ 	if ($game_mode = p2_career || $game_mode = p2_faceoff || $game_mode = p2_pro_faceoff || $game_mode = p2_battle)
+@@ -703,6 +707,132 @@
+ 		}}
+ endscript
+ 
++// begin GHAC+
++script ghacplus_create_hyperspeed_message
++	// reset hyperspeed to default so it will always start disabled
++	// TODO(Emma): is there any case this doesn't get called so it leaves a stale value?
++	change globalname = Cheat_Hyperspeed newvalue = 0
++
++	// create a container for our text to live in
++	CreateScreenElement \{type = ContainerElement
++		id = hyperspeed_container
++		parent = root_window
++		pos = (0.0, 0.0)}
++	// create the actual text element (hidden by default, but only by not displaying text)
++	displayText \{parent = hyperspeed_container
++		id = hyperspeed_message_text
++		text = ""
++		pos = (12.0, 8.0)
++		scale = 1
++		just = [
++			left
++			top
++		]
++		rgba = [
++			250
++			250
++			250
++			255
++		]
++		font = text_a4
++		z = 10000}
++	// make it visible
++	hyperspeed_container :DoMorph \{alpha = 1
++		time = 0}
++endscript
++
++script ghacplus_destroy_hyperspeed_message
++	// destroy the hyperspeed container and the text inside of it
++	destroy_menu \{menu_id = hyperspeed_container}
++endscript
++
++script ghacplus_setlist_watch_hyperspeed
++	begin
++
++	// check the left guitar / P1 side
++	if ($rt_guitar_left_enabled = 1)
++		GetHeldPattern controller = $player1_device nobrokenstring
++	else
++		hold_pattern = 0
++	endif
++	// check if the orange fret is being held
++	check_button = 1
++	if (<hold_pattern> && <check_button>)
++		// check which start buttons are being pressed
++		CheckStartWaitingCount
++		if (<start1_waiting>)
++			// increment hyperspeed value
++			if ($Cheat_Hyperspeed > 4)
++				change globalname = Cheat_Hyperspeed newvalue = 0
++			elseif ($Cheat_Hyperspeed < 1)
++				change globalname = Cheat_Hyperspeed newvalue = 1
++			else
++				change globalname = Cheat_Hyperspeed newvalue = ($Cheat_Hyperspeed + 1)
++			endif
++		elseif (<start2_waiting>)
++			// decrement hyperspeed value
++			if ($Cheat_Hyperspeed < 1)
++				change globalname = Cheat_Hyperspeed newvalue = 5
++			elseif ($Cheat_Hyperspeed = 0)
++				change globalname = Cheat_Hyperspeed newvalue = 1
++			else
++				change globalname = Cheat_Hyperspeed newvalue = ($Cheat_Hyperspeed - 1)
++			endif
++		endif
++		ClearStartWaitingCount
++	endif
++
++	// TODO(Emma): clean this up! it's very messy to just duplicate code like this
++	// check the right guitar / P2 side
++	if ($rt_guitar_right_enabled = 1)
++		GetHeldPattern controller = $player2_device nobrokenstring
++	else
++		hold_pattern = 0
++	endif
++	// check if the orange fret is being held
++	check_button = 1
++	if (<hold_pattern> && <check_button>)
++		// check which start buttons are being pressed
++		CheckStartWaitingCount
++		if (<start1_waiting>)
++			// increment hyperspeed value
++			if ($Cheat_Hyperspeed > 4)
++				change globalname = Cheat_Hyperspeed newvalue = 0
++			elseif ($Cheat_Hyperspeed < 1)
++				change globalname = Cheat_Hyperspeed newvalue = 1
++			else
++				change globalname = Cheat_Hyperspeed newvalue = ($Cheat_Hyperspeed + 1)
++			endif
++		elseif (<start2_waiting>)
++			// decrement hyperspeed value
++			if ($Cheat_Hyperspeed < 1)
++				change globalname = Cheat_Hyperspeed newvalue = 5
++			elseif ($Cheat_Hyperspeed = 0)
++				change globalname = Cheat_Hyperspeed newvalue = 1
++			else
++				change globalname = Cheat_Hyperspeed newvalue = ($Cheat_Hyperspeed - 1)
++			endif
++		endif
++		ClearStartWaitingCount
++	endif
++
++	// if hyperspeed is disabled, set the text element to be empty so it doesn't say anything 
++	// otherwise, show what hyperspeed value we have set
++	if ($Cheat_Hyperspeed < 1)
++		FormatText TextName = hs_text ""
++	else
++		FormatText TextName = hs_text "Hyperspeed: %c" c = ($Cheat_Hyperspeed)
++	endif
++	if ScreenElementExists \{id = hyperspeed_message_text}
++		hyperspeed_message_text :SetProps text = <hs_text>
++	endif
++
++	Wait \{1
++		gameframe}
++	repeat
++endscript
++// end GHAC+
++
+ script setlist_watch_premium 
+ 	begin
+ 	GetGlobalTags \{arcade_audits}
+@@ -869,6 +999,10 @@
+ 			endif
+ 			KillSpawnedScript \{name = setlist_watch_timer}
+ 			KillSpawnedScript \{name = setlist_watch_premium}
++			// begin GHAC+
++			KillSpawnedScript \{name = ghacplus_setlist_watch_hyperspeed}
++			ghacplus_destroy_hyperspeed_message
++			// end GHAC+
+ 			ui_flow_manager_respond_to_action action = continue device_num = (<device_num>)
+ 		endif
+ 	else
+diff -bur qb_original/scripts/guitar/menu/menu_volume_adjust_test.q qb/scripts/guitar/menu/menu_volume_adjust_test.q
+--- qb_original/scripts/guitar/menu/menu_volume_adjust_test.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/menu/menu_volume_adjust_test.q	2026-03-30 04:53:03.651551900 +0100
+@@ -513,6 +513,7 @@
+ 	endif
+ endscript
+ 
++// GHAC+: slowride removal patch
+ script vat_play 
+ 	if ($vat_playing = 0)
+ 		GetGlobalTags \{arcade_hardware_adjustments}
+@@ -520,7 +521,7 @@
+ 		SoundBussUnlock \{Master}
+ 		SetSoundBussParams {Master = {vol = (<master_game_volume> + $vat_adjustment)}} time = 0
+ 		SoundBussLock \{Master}
+-		song = slowride
++		song = rocknrollallnite
+ 		get_song_prefix song = <song>
+ 		FormatText checksumname = song_preview '%s_preview' s = <song_prefix>
+ 		SongLoadFSB song_prefix = <song_prefix>
+diff -bur qb_original/scripts/guitar/rtguitar.q qb/scripts/guitar/rtguitar.q
+--- qb_original/scripts/guitar/rtguitar.q	2010-01-11 23:57:22.000000000 +0000
++++ qb/scripts/guitar/rtguitar.q	2026-03-30 04:45:36.468425500 +0100
+@@ -1716,7 +1716,8 @@
+ 			255
+ 		]}
+ 	displayText \{parent = rt_out_of_order_container
+-		text = "CALL ATTENDANT"
++		//text = "CALL ATTENDANT"
++		text = "CALL THE WAITER"
+ 		pos = (640.0, 370.0)
+ 		scale = 1.2
+ 		just = [
